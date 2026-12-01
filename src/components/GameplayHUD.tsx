@@ -10,8 +10,13 @@ import {
   Car,
   Sun,
   Moon,
+  Cloud,
+  CloudRain,
+  ShieldAlert,
+  Target,
+  Users,
 } from 'lucide-react';
-import { ActiveDateState, HudSnapshot, PlayerAppearance } from '../types/game';
+import { ActiveDateState, CityMission, HudSnapshot, PlayerAppearance } from '../types/game';
 import { NPC_PROFILES } from '../game/data/npcs';
 import { soundFX } from '../game/audio';
 
@@ -19,6 +24,7 @@ interface GameplayHUDProps {
   hud: HudSnapshot;
   appearance: PlayerAppearance;
   activeDate: ActiveDateState | null;
+  activeMission: CityMission | null;
   toastMessage: string | null;
   onJoystickMove: (x: number, y: number) => void;
   onCameraRotate: (dx: number, dy: number) => void;
@@ -30,12 +36,17 @@ interface GameplayHUDProps {
   onOpenPhone: () => void;
   onPause: () => void;
   onCompleteDateHere: () => void;
+  onCompleteMissionHere: () => void;
+  onReleaseHands: () => void;
+  onClearCompanion: () => void;
+  onPayCitation: () => void;
 }
 
 export const GameplayHUD: React.FC<GameplayHUDProps> = ({
   hud,
   appearance,
   activeDate,
+  activeMission,
   toastMessage,
   onJoystickMove,
   onCameraRotate,
@@ -47,6 +58,10 @@ export const GameplayHUD: React.FC<GameplayHUDProps> = ({
   onOpenPhone,
   onPause,
   onCompleteDateHere,
+  onCompleteMissionHere,
+  onReleaseHands,
+  onClearCompanion,
+  onPayCitation,
 }) => {
   const [knobPos, setKnobPos] = useState({ x: 0, y: 0 });
   const joyRef = useRef<{ active: boolean; pointerId: number | null; cx: number; cy: number }>({
@@ -120,6 +135,11 @@ export const GameplayHUD: React.FC<GameplayHUDProps> = ({
     hud.nearbyLocation &&
     hud.nearbyLocation.id === activeDate.venueId;
 
+  const atMissionTarget =
+    activeMission &&
+    hud.nearbyLocation &&
+    hud.nearbyLocation.id === activeMission.targetLocationId;
+
   const interactLabel = hud.drivingVehicleName
     ? 'Exit Vehicle'
     : hud.nearbyVehicle
@@ -162,7 +182,7 @@ export const GameplayHUD: React.FC<GameplayHUDProps> = ({
       />
 
       {/* Top-Left: Character Status Panel */}
-      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 pointer-events-auto bg-[#0c1018]/90 border border-slate-700/75 rounded-xl px-3.5 py-2.5 shadow-xl min-w-[215px]">
+      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 pointer-events-auto bg-[#0c1018]/90 border border-slate-700/75 rounded-xl px-3.5 py-2.5 shadow-xl min-w-[225px] space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="text-xs font-bold text-white leading-tight">
@@ -173,7 +193,7 @@ export const GameplayHUD: React.FC<GameplayHUDProps> = ({
           </div>
           <div className="text-right tabular-nums">
             <div className="text-xs font-bold text-emerald-400">${hud.cash}</div>
-            <div className="flex items-center justify-end gap-1 text-[10px] text-slate-300">
+            <div className="flex items-center justify-end gap-1.5 text-[10px] text-slate-300">
               {isNight ? (
                 <Moon className="w-3 h-3 text-indigo-300" />
               ) : (
@@ -182,12 +202,17 @@ export const GameplayHUD: React.FC<GameplayHUDProps> = ({
               <span>
                 D{hud.day} · {formatTime(hud.timeMinutes)}
               </span>
+              {hud.weather === 'rain' ? (
+                <CloudRain className="w-3 h-3 text-sky-300" />
+              ) : hud.weather === 'overcast' ? (
+                <Cloud className="w-3 h-3 text-slate-400" />
+              ) : null}
             </div>
           </div>
         </div>
 
         {/* Energy Bar */}
-        <div className="mt-2 flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Energy
           </span>
@@ -201,10 +226,29 @@ export const GameplayHUD: React.FC<GameplayHUDProps> = ({
             {Math.round(hud.energy)}%
           </span>
         </div>
+
+        {/* Police Wanted / Heat Alert */}
+        {hud.wantedLevel > 0 && (
+          <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
+            <div className="flex items-center gap-1 text-[11px] font-bold text-rose-300">
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+              <span>Police Heat {'★'.repeat(hud.wantedLevel)}</span>
+            </div>
+            <button
+              onClick={() => {
+                soundFX.playUiClick();
+                onPayCitation();
+              }}
+              className="px-2 py-0.5 rounded bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 text-[10px] font-bold text-rose-100 cursor-pointer"
+            >
+              Pay Fine ($40)
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Top-Center Active Date Banner or Notification Toast */}
-      {(activeDate || toastMessage) && (
+      {/* Top-Center Active Date / Companion / Mission / Toast */}
+      {(activeDate || activeMission || hud.companionNpcName || toastMessage) && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 pointer-events-auto flex flex-col items-center gap-1.5 max-w-[90vw]">
           {activeDate && dateNpc && (
             <div className="bg-[#1b111c]/92 border border-rose-500/60 rounded-xl px-4 py-2 flex items-center gap-3 shadow-lg">
@@ -222,6 +266,57 @@ export const GameplayHUD: React.FC<GameplayHUDProps> = ({
                   className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[11px] font-bold cursor-pointer"
                 >
                   Enjoy Date
+                </button>
+              )}
+            </div>
+          )}
+
+          {!activeDate && hud.companionNpcName && (
+            <div className="bg-[#0c141d]/92 border border-sky-500/50 rounded-xl px-3.5 py-1.5 flex items-center gap-2.5 shadow-lg text-xs">
+              <Users className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+              <span className="text-slate-100">
+                With <strong className="text-sky-200">{hud.companionNpcName}</strong>
+                {hud.holdingHands ? ' · Holding Hands' : ''}
+              </span>
+              {hud.holdingHands && (
+                <button
+                  onClick={() => {
+                    soundFX.playUiClick();
+                    onReleaseHands();
+                  }}
+                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-slate-200 cursor-pointer"
+                >
+                  Release
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  soundFX.playUiClick();
+                  onClearCompanion();
+                }}
+                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-slate-200 cursor-pointer"
+              >
+                Part Ways
+              </button>
+            </div>
+          )}
+
+          {activeMission && (
+            <div className="bg-[#0f1713]/92 border border-emerald-500/50 rounded-xl px-3.5 py-1.5 flex items-center gap-2.5 shadow-lg text-xs">
+              <Target className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="text-slate-100">
+                Gig: <strong className="text-emerald-200">{activeMission.title}</strong> →{' '}
+                {activeMission.targetLocationName}
+              </span>
+              {atMissionTarget && (
+                <button
+                  onClick={() => {
+                    soundFX.playChime('cash');
+                    onCompleteMissionHere();
+                  }}
+                  className="px-2.5 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-bold cursor-pointer"
+                >
+                  Collect +${activeMission.rewardCash}
                 </button>
               )}
             </div>

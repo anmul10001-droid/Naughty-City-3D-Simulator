@@ -12,6 +12,8 @@ export type HumanAnimPose =
   | 'stop'
   | 'talk'
   | 'flirt'
+  | 'hold_hands'
+  | 'hug'
   | 'kiss'
   | 'sit'
   | 'interact'
@@ -57,6 +59,8 @@ export interface HumanRig {
   activeIndex: number;
   overlayWeights: {
     kiss: number;
+    hug: number;
+    holdHands: number;
     sit: number;
     interact: number;
     turn: number;
@@ -216,13 +220,68 @@ export function createMaleCharacterRig(
     root,
     variants: [casualVariant, jacketVariant],
     activeIndex: 0,
-    overlayWeights: { kiss: 0, sit: 0, interact: 0, turn: 0, flirt: 0 },
+    overlayWeights: { kiss: 0, hug: 0, holdHands: 0, sit: 0, interact: 0, turn: 0, flirt: 0 },
     blinkTimer: 2 + Math.random() * 3,
     phase: 0,
   };
 
   updateMaleRigAppearance(rig, appearance);
   return rig;
+}
+
+export function createPedestrianRig(
+  opts: {
+    variant: 'male' | 'male_jacket' | 'female_a' | 'female_b';
+    topColor: string;
+    bottomColor: string;
+    hairColor: string;
+    skinTone: string;
+  },
+  assets: LoadedCityAssets,
+  contactShadowMap: THREE.Texture
+): HumanRig {
+  const root = new THREE.Group();
+  root.add(createContactShadowDisc(contactShadowMap));
+
+  const isMale = opts.variant === 'male' || opts.variant === 'male_jacket';
+  const clips = isMale
+    ? {
+        idle: assets.animations.mIdle,
+        walk: assets.animations.mWalk,
+        run: assets.animations.mRun,
+        talk: assets.animations.mTalk,
+      }
+    : {
+        idle: assets.animations.fIdle,
+        walk: assets.animations.fWalk,
+        run: assets.animations.fRun,
+        talk: assets.animations.fTalk,
+      };
+
+  const sourceScene =
+    opts.variant === 'male'
+      ? assets.characters.malePlayer.scene
+      : opts.variant === 'male_jacket'
+        ? assets.characters.maleAlt.scene
+        : opts.variant === 'female_a'
+          ? assets.characters.femaleElena.scene
+          : assets.characters.femaleMaya.scene;
+
+  const variant = buildVariantFromGltf(sourceScene, clips);
+  applyMaterialTint(variant.materials.skin, opts.skinTone, 0.35);
+  applyMaterialTint(variant.materials.hair, opts.hairColor, 0.8, 0.5);
+  applyMaterialTint(variant.materials.top, opts.topColor, 0.72);
+  applyMaterialTint(variant.materials.bottom, opts.bottomColor, 0.65);
+  root.add(variant.group);
+
+  return {
+    root,
+    variants: [variant],
+    activeIndex: 0,
+    overlayWeights: { kiss: 0, hug: 0, holdHands: 0, sit: 0, interact: 0, turn: 0, flirt: 0 },
+    blinkTimer: 2 + Math.random() * 3,
+    phase: Math.random() * Math.PI * 2,
+  };
 }
 
 export function updateMaleRigAppearance(rig: HumanRig, appearance: PlayerAppearance) {
@@ -295,7 +354,7 @@ export function createFemaleNpcRig(
     root,
     variants: [variant],
     activeIndex: 0,
-    overlayWeights: { kiss: 0, sit: 0, interact: 0, turn: 0, flirt: 0 },
+    overlayWeights: { kiss: 0, hug: 0, holdHands: 0, sit: 0, interact: 0, turn: 0, flirt: 0 },
     blinkTimer: 2 + Math.random() * 3,
     phase: Math.random() * Math.PI * 2,
   };
@@ -319,7 +378,8 @@ export function animateHumanRig(
   pose: HumanAnimPose,
   dt: number,
   speedNorm = 0,
-  turnLean = 0
+  turnLean = 0,
+  holdHandsSide: 'left' | 'right' | null = null
 ) {
   const v = rig.variants[rig.activeIndex];
   if (!v) return;
@@ -330,7 +390,7 @@ export function animateHumanRig(
   const targetClip: 'idle' | 'walk' | 'run' | 'talk' =
     pose === 'run'
       ? 'run'
-      : pose === 'walk'
+      : pose === 'walk' || (pose === 'hold_hands' && speedNorm > 0.12)
         ? 'walk'
         : pose === 'talk' || pose === 'flirt'
           ? 'talk'
@@ -356,6 +416,13 @@ export function animateHumanRig(
   // Smooth additive skeletal blend weights for interactive states
   const w = rig.overlayWeights;
   w.kiss = THREE.MathUtils.damp(w.kiss, pose === 'kiss' ? 1 : 0, 10, dt);
+  w.hug = THREE.MathUtils.damp(w.hug, pose === 'hug' ? 1 : 0, 10, dt);
+  w.holdHands = THREE.MathUtils.damp(
+    w.holdHands,
+    pose === 'hold_hands' || holdHandsSide !== null ? 1 : 0,
+    10,
+    dt
+  );
   w.sit = THREE.MathUtils.damp(w.sit, pose === 'sit' ? 1 : 0, 12, dt);
   w.interact = THREE.MathUtils.damp(
     w.interact,
@@ -379,6 +446,26 @@ export function animateHumanRig(
 
   if (w.flirt > 0.01) {
     applyBoneOffset(v.bones.head, -0.04, Math.sin(rig.phase * 0.6) * 0.08, 0.12, w.flirt);
+  }
+
+  if (w.holdHands > 0.01) {
+    const side = holdHandsSide ?? 'right';
+    if (side === 'right') {
+      applyBoneOffset(v.bones.rightArm, 0.34, -0.1, 0.28, w.holdHands);
+      applyBoneOffset(v.bones.rightForearm, 0.18, 0, -0.12, w.holdHands);
+    } else {
+      applyBoneOffset(v.bones.leftArm, 0.34, 0.1, -0.28, w.holdHands);
+      applyBoneOffset(v.bones.leftForearm, 0.18, 0, 0.12, w.holdHands);
+    }
+  }
+
+  if (w.hug > 0.01) {
+    applyBoneOffset(v.bones.spine1, 0.16, 0, 0, w.hug);
+    applyBoneOffset(v.bones.head, 0.06, 0.22, 0.14, w.hug);
+    applyBoneOffset(v.bones.leftArm, 0.68, 0.2, -0.5, w.hug);
+    applyBoneOffset(v.bones.rightArm, 0.68, -0.2, 0.5, w.hug);
+    applyBoneOffset(v.bones.leftForearm, 0, 0, 0.62, w.hug);
+    applyBoneOffset(v.bones.rightForearm, 0, 0, -0.62, w.hug);
   }
 
   if (w.kiss > 0.01) {

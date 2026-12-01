@@ -1,18 +1,23 @@
 import * as THREE from 'three';
+import { WeatherType } from '../../types/game';
 
 export interface DayNightRig {
   sunLight: THREE.DirectionalLight;
   rimLight: THREE.DirectionalLight;
   hemiLight: THREE.HemisphereLight;
   fog: THREE.FogExp2;
+  rainLines: THREE.LineSegments;
   nightFactor: number;
   update: (
+    dt: number,
     timeMinutes: number,
+    weather: WeatherType,
     playerPos: THREE.Vector3,
     buildingFacadeMat: THREE.MeshStandardMaterial,
     lampGlowMat: THREE.MeshStandardMaterial,
     lampLights: THREE.PointLight[],
     vehicleLights: { headlightMat: THREE.MeshStandardMaterial; taillightMat: THREE.MeshStandardMaterial }[],
+    asphaltMat: THREE.MeshStandardMaterial,
     inApartment: boolean
   ) => void;
 }
@@ -20,6 +25,8 @@ export interface DayNightRig {
 const _skyDay = new THREE.Color('#7db2df');
 const _skySunset = new THREE.Color('#db7e55');
 const _skyNight = new THREE.Color('#0b1220');
+const _skyOvercast = new THREE.Color('#64748b');
+const _skyRain = new THREE.Color('#3b485b');
 const _skyCurrent = new THREE.Color();
 
 const _sunDay = new THREE.Color('#fff5e0');
@@ -30,6 +37,8 @@ const _hemiSkyDay = new THREE.Color('#a4d4ff');
 const _hemiSkyNight = new THREE.Color('#1f2f52');
 const _hemiGroundDay = new THREE.Color('#544c42');
 const _hemiGroundNight = new THREE.Color('#141720');
+
+const RAIN_COUNT = 180;
 
 export function createDayNightRig(scene: THREE.Scene, isSoftwareGl: boolean): DayNightRig {
   // Multi-bounce ambient / sky-ground GI approximation (mobile-friendly)
@@ -66,19 +75,47 @@ export function createDayNightRig(scene: THREE.Scene, isSoftwareGl: boolean): Da
   scene.fog = fog;
   scene.background = _skyDay.clone();
 
+  // Pre-allocated pooled 3D rain streaks (zero GC in render loop)
+  const rainPositions = new Float32Array(RAIN_COUNT * 2 * 3);
+  const rainOffsets = new Float32Array(RAIN_COUNT * 3);
+  for (let i = 0; i < RAIN_COUNT; i++) {
+    const ox = (Math.random() - 0.5) * 34;
+    const oy = Math.random() * 18;
+    const oz = (Math.random() - 0.5) * 34;
+    rainOffsets[i * 3] = ox;
+    rainOffsets[i * 3 + 1] = oy;
+    rainOffsets[i * 3 + 2] = oz;
+  }
+  const rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+  const rainMat = new THREE.LineBasicMaterial({
+    color: 0xcbe0ff,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+  rainLines.frustumCulled = false;
+  rainLines.visible = false;
+  scene.add(rainLines);
+
   const rig: DayNightRig = {
     sunLight,
     rimLight,
     hemiLight,
     fog,
+    rainLines,
     nightFactor: 0,
     update: (
+      dt,
       timeMinutes,
+      weather,
       playerPos,
       buildingFacadeMat,
       lampGlowMat,
       lampLights,
       vehicleLights,
+      asphaltMat,
       inApartment
     ) => {
       const hour = (timeMinutes % 1440) / 60;
@@ -89,13 +126,20 @@ export function createDayNightRig(scene: THREE.Scene, isSoftwareGl: boolean): Da
       rig.nightFactor = nightFactor;
 
       const sunsetFactor = THREE.MathUtils.clamp(1 - Math.abs(sunSin) / 0.28, 0, 1);
+      const isRain = weather === 'rain' && !inApartment;
+      const isOvercast = weather === 'overcast' && !inApartment;
 
       if (inApartment) {
         _skyCurrent.set('#0a0e17');
       } else {
         _skyCurrent.copy(_skyDay).lerp(_skyNight, nightFactor);
-        if (sunsetFactor > 0.05) {
+        if (sunsetFactor > 0.05 && weather === 'clear') {
           _skyCurrent.lerp(_skySunset, sunsetFactor * 0.65);
+        }
+        if (isOvercast) {
+          _skyCurrent.lerp(_skyOvercast, 0.55 * (1 - nightFactor * 0.65));
+        } else if (isRain) {
+          _skyCurrent.lerp(_skyRain, 0.72 * (1 - nightFactor * 0.5));
         }
       }
 
@@ -103,7 +147,8 @@ export function createDayNightRig(scene: THREE.Scene, isSoftwareGl: boolean): Da
         scene.background.copy(_skyCurrent);
       }
       fog.color.copy(_skyCurrent);
-      fog.density = inApartment ? 0.003 : 0.0058 + nightFactor * 0.003;
+      const weatherFog = isRain ? 0.0052 : isOvercast ? 0.0025 : 0;
+      fog.density = inApartment ? 0.003 : 0.0058 + nightFactor * 0.003 + weatherFog;
 
       const orbitDist = 55;
       const lx = Math.cos(sunAngle) * orbitDist;
@@ -116,19 +161,24 @@ export function createDayNightRig(scene: THREE.Scene, isSoftwareGl: boolean): Da
       rimLight.target.position.set(playerPos.x, 1, playerPos.z);
       rimLight.intensity = THREE.MathUtils.lerp(0.52, 0.34, nightFactor);
 
+      const weatherDim = isRain ? 0.55 : isOvercast ? 0.75 : 1.0;
       if (nightFactor > 0.65) {
         sunLight.color.copy(_moonNight);
-        sunLight.intensity = 0.62;
+        sunLight.intensity = 0.62 * weatherDim;
       } else {
         sunLight.color.copy(_sunDay).lerp(_sunSunset, sunsetFactor * 0.72);
-        sunLight.intensity = THREE.MathUtils.lerp(1.7, 0.78, nightFactor);
+        sunLight.intensity = THREE.MathUtils.lerp(1.7, 0.78, nightFactor) * weatherDim;
       }
 
       hemiLight.color.copy(_hemiSkyDay).lerp(_hemiSkyNight, nightFactor);
       hemiLight.groundColor.copy(_hemiGroundDay).lerp(_hemiGroundNight, nightFactor);
       hemiLight.intensity = THREE.MathUtils.lerp(0.8, 0.42, nightFactor);
 
-      const emissiveStrength = THREE.MathUtils.smoothstep(nightFactor, 0.25, 0.85);
+      const emissiveStrength = THREE.MathUtils.clamp(
+        THREE.MathUtils.smoothstep(nightFactor, 0.25, 0.85) + (isRain ? 0.35 : 0),
+        0,
+        1
+      );
       buildingFacadeMat.emissiveIntensity = 0.14 + emissiveStrength * 1.15;
       lampGlowMat.emissiveIntensity = 0.25 + emissiveStrength * 2.2;
 
@@ -139,6 +189,40 @@ export function createDayNightRig(scene: THREE.Scene, isSoftwareGl: boolean): Da
       for (let i = 0; i < vehicleLights.length; i++) {
         vehicleLights[i].headlightMat.emissiveIntensity = 0.4 + emissiveStrength * 1.8;
         vehicleLights[i].taillightMat.emissiveIntensity = 0.5 + emissiveStrength * 1.2;
+      }
+
+      // Wet asphalt sheen during rain
+      const targetRoughness = weather === 'rain' ? 0.36 : 0.92;
+      asphaltMat.roughness = THREE.MathUtils.damp(asphaltMat.roughness, targetRoughness, 3, dt);
+
+      // Rain particle update
+      rainLines.visible = isRain;
+      if (isRain) {
+        const posAttr = rainGeo.getAttribute('position') as THREE.BufferAttribute;
+        const arr = posAttr.array as Float32Array;
+        const fallSpeed = 22;
+        for (let i = 0; i < RAIN_COUNT; i++) {
+          let oy = rainOffsets[i * 3 + 1] - fallSpeed * dt;
+          if (oy < 0.1) {
+            oy += 18;
+            rainOffsets[i * 3] = (Math.random() - 0.5) * 34;
+            rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 34;
+          }
+          rainOffsets[i * 3 + 1] = oy;
+
+          const px = playerPos.x + rainOffsets[i * 3];
+          const py = oy;
+          const pz = playerPos.z + rainOffsets[i * 3 + 2];
+
+          const base = i * 6;
+          arr[base] = px;
+          arr[base + 1] = py;
+          arr[base + 2] = pz;
+          arr[base + 3] = px - 0.08;
+          arr[base + 4] = py - 0.55;
+          arr[base + 5] = pz - 0.04;
+        }
+        posAttr.needsUpdate = true;
       }
     },
   };

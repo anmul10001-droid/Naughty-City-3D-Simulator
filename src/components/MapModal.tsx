@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Navigation, Car, Heart, Home, Coffee, ShoppingBag, Trees, Utensils } from 'lucide-react';
+import { X, Navigation, Car, Heart, Home, Coffee, ShoppingBag, Trees, Utensils, Music } from 'lucide-react';
 import { HudSnapshot } from '../types/game';
 import { NPC_PROFILES } from '../game/data/npcs';
 import { soundFX } from '../game/audio';
@@ -15,6 +15,7 @@ const MAP_SPOTS = [
   { id: 'cafe_solis', name: 'Café Solis', x: -12.5, z: 14.5, icon: Coffee, color: 'text-orange-300' },
   { id: 'bistro_noir', name: 'Bistro Noir', x: 20, z: -11.5, icon: Utensils, color: 'text-rose-300' },
   { id: 'vogue_shop', name: 'Vogue & Co. Boutique', x: 20, z: 11.5, icon: ShoppingBag, color: 'text-emerald-300' },
+  { id: 'velvet_club', name: 'Velvet Lounge', x: 29.8, z: 19.5, icon: Music, color: 'text-fuchsia-300' },
   { id: 'central_park', name: 'Central Park', x: -34, z: 25, icon: Trees, color: 'text-green-400' },
 ];
 

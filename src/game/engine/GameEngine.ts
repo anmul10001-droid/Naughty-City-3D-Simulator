@@ -5,15 +5,18 @@ import {
   GameScreen,
   GameSettings,
   HudSnapshot,
+  NpcProfile,
   PlayerAppearance,
+  WeatherType,
   WorldLocation,
 } from '../../types/game';
 import { soundFX } from '../audio';
-import { NPC_PROFILES } from '../data/npcs';
+import { getNpcScheduledSlot, NPC_PROFILES } from '../data/npcs';
 import {
   animateHumanRig,
   createFemaleNpcRig,
   createMaleCharacterRig,
+  createPedestrianRig,
   HumanAnimPose,
   HumanRig,
   updateMaleRigAppearance,
@@ -38,6 +41,7 @@ const _moveDir = new THREE.Vector3();
 interface NpcEntity {
   id: string;
   name: string;
+  profile: NpcProfile;
   rig: HumanRig;
   x: number;
   z: number;
@@ -49,6 +53,16 @@ interface NpcEntity {
   homeZ: number;
   patrolRadius: number;
   pose: HumanAnimPose;
+}
+
+interface PedestrianEntity {
+  rig: HumanRig;
+  waypoints: [number, number][];
+  wpIndex: number;
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number;
 }
 
 export class GameEngine {
@@ -64,6 +78,7 @@ export class GameEngine {
   private dayNight: DayNightRig | null = null;
   private playerRig: HumanRig | null = null;
   private npcs: NpcEntity[] = [];
+  private pedestrians: PedestrianEntity[] = [];
   private driveableVehicles: VehicleRig[] = [];
 
   private clock = new THREE.Clock();
@@ -95,15 +110,22 @@ export class GameEngine {
   private sprintHeld = false;
   private sprintToggle = false;
 
-  // Sim economy & clock
+  // Sim economy, weather, police heat & clock
   private cash = 280;
   private energy = 100;
   private day = 1;
   private timeMinutes = 10 * 60 + 30; // 10:30 AM start
+  private weather: WeatherType = 'clear';
+  private weatherTimer = 95;
+  private heatPoints = 0;
+  private wantedLevel = 0;
 
   // Romantic & interaction animation sequence state
   private kissTimer = 0;
+  private hugTimer = 0;
   private kissNpcId: string | null = null;
+  private hugNpcId: string | null = null;
+  private holdingHandsNpcId: string | null = null;
   private talkNpcId: string | null = null;
   private interactTimer = 0;
   private enterExitTimer = 0;
@@ -111,6 +133,7 @@ export class GameEngine {
   private prevPlayerYaw = 0.4;
   private turnAngularVel = 0;
   private wasMoving = false;
+  private driveCompanionAccum = 0;
 
   // Pooled heart / sparkle particle burst for romantic scenes (zero runtime allocations)
   private static readonly MAX_SPARKLES = 16;
@@ -243,22 +266,92 @@ export class GameEngine {
           assets,
           this.textures.contactShadowMap
         );
-        rig.root.position.set(profile.homePos.x, 0.16, profile.homePos.z);
+        const slot = getNpcScheduledSlot(profile, this.timeMinutes);
+        rig.root.position.set(slot.x, 0.16, slot.z);
         this.scene.add(rig.root);
         this.npcs.push({
           id: profile.id,
           name: profile.name,
+          profile,
           rig,
-          x: profile.homePos.x,
-          z: profile.homePos.z,
+          x: slot.x,
+          z: slot.z,
           yaw: Math.random() * Math.PI * 2,
-          targetX: profile.homePos.x,
-          targetZ: profile.homePos.z,
+          targetX: slot.x,
+          targetZ: slot.z,
           waitTimer: 1 + Math.random() * 2,
-          homeX: profile.homePos.x,
-          homeZ: profile.homePos.z,
+          homeX: slot.x,
+          homeZ: slot.z,
           patrolRadius: profile.patrolRadius,
           pose: 'idle',
+        });
+      }
+
+      // Ambient Sidewalk Adult Pedestrians
+      const pedSpecs: {
+        variant: 'male' | 'male_jacket' | 'female_a' | 'female_b';
+        top: string;
+        bottom: string;
+        hair: string;
+        skin: string;
+        wps: [number, number][];
+      }[] = [
+        {
+          variant: 'male',
+          top: '#2e4057',
+          bottom: '#1f2937',
+          hair: '#221a16',
+          skin: '#d2a284',
+          wps: [[-9, -9], [-9, -42], [-42, -42], [-42, -9]],
+        },
+        {
+          variant: 'female_a',
+          top: '#6e3247',
+          bottom: '#222630',
+          hair: '#3a2219',
+          skin: '#e0b89e',
+          wps: [[9, -9], [42, -9], [42, -42], [9, -42]],
+        },
+        {
+          variant: 'male_jacket',
+          top: '#262930',
+          bottom: '#2d3748',
+          hair: '#141416',
+          skin: '#b88363',
+          wps: [[9, 9], [9, 42], [42, 42], [42, 9]],
+        },
+        {
+          variant: 'female_b',
+          top: '#274c5e',
+          bottom: '#1c2026',
+          hair: '#5c3c28',
+          skin: '#c79374',
+          wps: [[-9, 9], [-42, 9], [-42, 42], [-9, 42]],
+        },
+      ];
+      for (const spec of pedSpecs) {
+        const pRig = createPedestrianRig(
+          {
+            variant: spec.variant,
+            topColor: spec.top,
+            bottomColor: spec.bottom,
+            hairColor: spec.hair,
+            skinTone: spec.skin,
+          },
+          assets,
+          this.textures.contactShadowMap
+        );
+        const [sx, sz] = spec.wps[0];
+        pRig.root.position.set(sx, 0.16, sz);
+        this.scene.add(pRig.root);
+        this.pedestrians.push({
+          rig: pRig,
+          waypoints: spec.wps,
+          wpIndex: 1,
+          x: sx,
+          z: sz,
+          yaw: 0,
+          speed: 1.5 + Math.random() * 0.4,
         });
       }
 
@@ -341,10 +434,15 @@ export class GameEngine {
     this.energy = 100;
     this.day = 1;
     this.timeMinutes = 10 * 60 + 30;
+    this.weather = 'clear';
+    this.weatherTimer = 95;
+    this.heatPoints = 0;
+    this.wantedLevel = 0;
     this.inApartment = false;
     this.activeVehicle = null;
     this.activeDate = null;
     this.companionNpcId = null;
+    this.holdingHandsNpcId = null;
     this.playerPos.set(-14, 0.16, -9.5);
     this.playerYaw = 0.2;
     this.camYaw = 0.2;
@@ -432,10 +530,63 @@ export class GameEngine {
   public clearDate() {
     this.activeDate = null;
     this.companionNpcId = null;
+    this.holdingHandsNpcId = null;
+  }
+
+  public setCompanionNpc(npcId: string | null) {
+    this.companionNpcId = npcId;
+    if (!npcId) this.holdingHandsNpcId = null;
+    if (this.assetsReady) this.emitHudSnapshot();
+  }
+
+  public setHoldingHands(npcId: string | null) {
+    this.holdingHandsNpcId = npcId;
+    if (npcId) {
+      this.companionNpcId = npcId;
+      soundFX.playChime('warm');
+    }
+    if (this.assetsReady) this.emitHudSnapshot();
+  }
+
+  public setWeather(w: WeatherType) {
+    this.weather = w;
+    this.weatherTimer = 110;
+    if (this.assetsReady) this.emitHudSnapshot();
+  }
+
+  public payPoliceCitation(): boolean {
+    if (this.wantedLevel <= 0 || this.cash < 40) return false;
+    this.cash -= 40;
+    this.heatPoints = 0;
+    this.wantedLevel = 0;
+    soundFX.playChime('cash');
+    this.emitHudSnapshot();
+    return true;
   }
 
   public triggerInteractAnimation() {
     this.interactTimer = 0.65;
+  }
+
+  public triggerHugAnimation(npcId: string) {
+    this.hugNpcId = npcId;
+    this.hugTimer = 2.4;
+    const npc = this.npcs.find((n) => n.id === npcId);
+    if (npc) {
+      const dx = npc.x - this.playerPos.x;
+      const dz = npc.z - this.playerPos.z;
+      const len = Math.hypot(dx, dz) || 1;
+      npc.x = this.playerPos.x + (dx / len) * 0.66;
+      npc.z = this.playerPos.z + (dz / len) * 0.66;
+      this.playerYaw = Math.atan2(npc.x - this.playerPos.x, npc.z - this.playerPos.z);
+      npc.yaw = Math.atan2(this.playerPos.x - npc.x, this.playerPos.z - npc.z);
+      this.spawnRomanticSparkles(
+        (this.playerPos.x + npc.x) * 0.5,
+        this.playerPos.y + 1.45,
+        (this.playerPos.z + npc.z) * 0.5
+      );
+    }
+    soundFX.playChime('warm');
   }
 
   public triggerKissAnimation(npcId: string) {
@@ -696,6 +847,10 @@ export class GameEngine {
     const nearestNpc = this.findNearestNpc();
     const nearestLoc = this.findNearestLocation();
     const nearestVeh = this.findNearestVehicle();
+    const compNpc = this.companionNpcId
+      ? this.npcs.find((n) => n.id === this.companionNpcId) ?? null
+      : null;
+
     this.onHudUpdate({
       playerX: this.playerPos.x,
       playerZ: this.playerPos.z,
@@ -705,9 +860,14 @@ export class GameEngine {
       cash: this.cash,
       day: this.day,
       timeMinutes: this.timeMinutes,
+      weather: this.weather,
+      wantedLevel: this.wantedLevel,
       currentZone: this.getCurrentZoneName(),
       inApartment: this.inApartment,
       drivingVehicleName: this.activeVehicle ? this.activeVehicle.name : null,
+      companionNpcId: this.companionNpcId,
+      companionNpcName: compNpc ? compNpc.name : null,
+      holdingHands: Boolean(this.holdingHandsNpcId && !this.activeVehicle),
       nearbyNpcId: nearestNpc && nearestNpc.dist < 3.6 ? nearestNpc.npc.id : null,
       nearbyNpcName: nearestNpc && nearestNpc.dist < 3.6 ? nearestNpc.npc.name : null,
       nearbyNpcDistance: nearestNpc ? nearestNpc.dist : 99,
@@ -750,6 +910,8 @@ export class GameEngine {
     }
 
     this.updateTraffic(dt);
+    this.updatePolice(dt);
+    this.updatePedestrians(dt);
     this.updateRomanticParticles(dt);
 
     if (this.screenMode === 'playing') {
@@ -759,9 +921,20 @@ export class GameEngine {
         this.day += 1;
       }
 
+      // Dynamic weather rotation
+      this.weatherTimer -= dt;
+      if (this.weatherTimer <= 0) {
+        const order: WeatherType[] = ['clear', 'overcast', 'rain'];
+        this.weather = order[(order.indexOf(this.weather) + 1) % order.length];
+        this.weatherTimer = this.weather === 'rain' ? 65 : 95;
+      }
+
       if (this.kissTimer > 0) {
         this.kissTimer -= dt;
         this.updateKissScene(dt);
+      } else if (this.hugTimer > 0) {
+        this.hugTimer -= dt;
+        this.updateHugScene(dt);
       } else if (this.activeVehicle) {
         this.updateVehicleDriving(dt);
       } else {
@@ -800,7 +973,9 @@ export class GameEngine {
     }
 
     this.dayNight.update(
+      dt,
       this.timeMinutes,
+      this.weather,
       this.playerPos,
       this.world.buildingFacadeMat,
       this.world.lampGlowMat,
@@ -808,7 +983,9 @@ export class GameEngine {
       [
         ...this.driveableVehicles,
         ...this.world.trafficCars.map((t) => t.rig),
+        this.world.policeCar.rig,
       ],
+      this.world.asphaltMat,
       this.inApartment
     );
 
@@ -914,14 +1091,17 @@ export class GameEngine {
     let pose: HumanAnimPose = 'idle';
     if (this.enterExitTimer > 0) pose = 'enter_exit';
     else if (this.interactTimer > 0) pose = 'interact';
-    else if (this.playerSpeed > 5.0) pose = 'run';
+    else if (this.holdingHandsNpcId && !this.talkNpcId) {
+      pose = this.playerSpeed > 5.0 ? 'run' : isMoving ? 'hold_hands' : 'hold_hands';
+    } else if (this.playerSpeed > 5.0) pose = 'run';
     else if (isMoving) pose = 'walk';
     else if (this.talkNpcId) pose = 'talk';
     else if (Math.abs(this.turnAngularVel) > 1.35) pose = 'turn';
     else if (this.stopTimer > 0) pose = 'stop';
 
     const turnLean = THREE.MathUtils.clamp(this.turnAngularVel * 0.28, -1.2, 1.2);
-    animateHumanRig(this.playerRig, pose, dt, this.playerSpeed / 4, turnLean);
+    const holdSide = this.holdingHandsNpcId && !this.talkNpcId ? 'right' : null;
+    animateHumanRig(this.playerRig, pose, dt, this.playerSpeed / 4, turnLean, holdSide);
   }
 
   private updateVehicleDriving(dt: number) {
@@ -974,12 +1154,29 @@ export class GameEngine {
       this.playerRig.root.rotation.y = v.yaw;
       animateHumanRig(this.playerRig, 'sit', dt);
     }
+
+    // Police speeding detection on avenues -> Wanted/Heat system
+    const nearAvenue = Math.abs(resolved.x) < 9 || Math.abs(resolved.z) < 9;
+    if (Math.abs(v.speed) > 20 && nearAvenue) {
+      this.heatPoints = Math.min(100, this.heatPoints + dt * 22);
+    }
+    if (this.companionNpcId && Math.abs(v.speed) > 2) {
+      this.driveCompanionAccum += dt;
+    }
   }
 
   private updateNpcs(dt: number) {
     for (const npc of this.npcs) {
       if (this.inApartment && npc.id !== this.companionNpcId) {
         npc.rig.root.visible = false;
+        continue;
+      }
+
+      // Companion riding inside player vehicle
+      if (this.activeVehicle && npc.id === this.companionNpcId) {
+        npc.rig.root.visible = false;
+        npc.x = this.playerPos.x + Math.cos(this.playerYaw) * 0.7;
+        npc.z = this.playerPos.z - Math.sin(this.playerYaw) * 0.7;
         continue;
       }
       npc.rig.root.visible = true;
@@ -989,6 +1186,14 @@ export class GameEngine {
         npc.rig.root.position.set(npc.x, this.getGroundY(npc.x, npc.z), npc.z);
         npc.rig.root.rotation.y = npc.yaw;
         animateHumanRig(npc.rig, 'kiss', dt);
+        continue;
+      }
+
+      if (this.hugTimer > 0 && npc.id === this.hugNpcId) {
+        npc.pose = 'hug';
+        npc.rig.root.position.set(npc.x, this.getGroundY(npc.x, npc.z), npc.z);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateHumanRig(npc.rig, 'hug', dt);
         continue;
       }
 
@@ -1005,13 +1210,43 @@ export class GameEngine {
         continue;
       }
 
-      // If this NPC is accompanying the player on a date or in apartment
+      // Holding hands side-by-side walking
+      if (this.holdingHandsNpcId === npc.id && !this.inApartment) {
+        const sideX = this.playerPos.x + Math.cos(this.playerYaw) * -0.78;
+        const sideZ = this.playerPos.z + Math.sin(this.playerYaw) * 0.78;
+        const dx = sideX - npc.x;
+        const dz = sideZ - npc.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.14) {
+          const spd = Math.min(7.2, dist * 5.2);
+          npc.x += (dx / dist) * spd * dt;
+          npc.z += (dz / dist) * spd * dt;
+        }
+        let dy = this.playerYaw - npc.yaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        npc.yaw += dy * Math.min(1, dt * 10);
+        npc.pose = 'hold_hands';
+        npc.rig.root.position.set(npc.x, this.getGroundY(npc.x, npc.z), npc.z);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateHumanRig(
+          npc.rig,
+          'hold_hands',
+          dt,
+          THREE.MathUtils.clamp(this.playerSpeed / 4, 0, 1.2),
+          0,
+          'left'
+        );
+        continue;
+      }
+
+      // If this NPC is accompanying the player on a date, drive, or in apartment
       if (this.companionNpcId === npc.id) {
         const dx = this.playerPos.x - npc.x;
         const dz = this.playerPos.z - npc.z;
         const dist = Math.hypot(dx, dz);
         let turnLean = 0;
-        if (dist > 2.2) {
+        if (dist > 2.0) {
           const spd = Math.min(6.4, dist * 2.1);
           npc.x += (dx / dist) * spd * dt;
           npc.z += (dz / dist) * spd * dt;
@@ -1036,13 +1271,17 @@ export class GameEngine {
         continue;
       }
 
-      // Ambient city patrol around favorite district
+      // Time-of-day scheduled district hub
+      const slot = getNpcScheduledSlot(npc.profile, this.timeMinutes);
+      npc.homeX = slot.x;
+      npc.homeZ = slot.z;
+
       const dx = npc.targetX - npc.x;
       const dz = npc.targetZ - npc.z;
       const dist = Math.hypot(dx, dz);
       let patrolTurnLean = 0;
       if (dist > 0.45) {
-        const walkSpd = 1.65;
+        const walkSpd = Math.hypot(npc.homeX - npc.x, npc.homeZ - npc.z) > 14 ? 2.4 : 1.65;
         const nx = npc.x + (dx / dist) * walkSpd * dt;
         const nz = npc.z + (dz / dist) * walkSpd * dt;
         const resolved = this.resolveCollisions(nx, nz, 0.4);
@@ -1060,7 +1299,7 @@ export class GameEngine {
         npc.waitTimer -= dt;
         if (npc.waitTimer <= 0) {
           const ang = Math.random() * Math.PI * 2;
-          const r = 2 + Math.random() * npc.patrolRadius;
+          const r = 1.8 + Math.random() * Math.min(npc.patrolRadius, 6.5);
           const cand = this.resolveCollisions(
             npc.homeX + Math.cos(ang) * r,
             npc.homeZ + Math.sin(ang) * r,
@@ -1075,6 +1314,79 @@ export class GameEngine {
       npc.rig.root.position.set(npc.x, this.getGroundY(npc.x, npc.z), npc.z);
       npc.rig.root.rotation.y = npc.yaw;
       animateHumanRig(npc.rig, npc.pose, dt, 0.7, patrolTurnLean);
+    }
+  }
+
+  private updatePedestrians(dt: number) {
+    for (const p of this.pedestrians) {
+      if (this.inApartment) {
+        p.rig.root.visible = false;
+        continue;
+      }
+      p.rig.root.visible = true;
+      const [tx, tz] = p.waypoints[p.wpIndex];
+      const dx = tx - p.x;
+      const dz = tz - p.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.7) {
+        p.wpIndex = (p.wpIndex + 1) % p.waypoints.length;
+      } else {
+        p.x += (dx / dist) * p.speed * dt;
+        p.z += (dz / dist) * p.speed * dt;
+        const targetYaw = Math.atan2(dx, dz);
+        let dy = targetYaw - p.yaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        p.yaw += dy * Math.min(1, dt * 6);
+      }
+      p.rig.root.position.set(p.x, 0.16, p.z);
+      p.rig.root.rotation.y = p.yaw;
+      animateHumanRig(p.rig, 'walk', dt, 0.7);
+    }
+  }
+
+  private updatePolice(dt: number) {
+    if (!this.world) return;
+    const pol = this.world.policeCar;
+    const waypoints: [number, number][] = [
+      [3.4, -36],
+      [3.4, 36],
+      [-3.4, 36],
+      [-3.4, -36],
+    ];
+    const [tx, tz] = waypoints[pol.patrolIndex];
+    const px = pol.rig.root.position.x;
+    const pz = pol.rig.root.position.z;
+    const dx = tx - px;
+    const dz = tz - pz;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 1.8) {
+      pol.patrolIndex = (pol.patrolIndex + 1) % waypoints.length;
+    } else {
+      const spd = this.wantedLevel > 0 ? 12.5 : pol.speed;
+      pol.rig.root.position.x += (dx / dist) * spd * dt;
+      pol.rig.root.position.z += (dz / dist) * spd * dt;
+      pol.rig.root.rotation.y = Math.atan2(dx, dz);
+      for (const w of pol.rig.wheels) {
+        w.rotation.x += spd * dt * 2.0 * pol.rig.wheelRollDir;
+      }
+    }
+
+    // Cool down heat slowly when driving responsibly or on foot
+    if (this.playerSpeed < 17) {
+      this.heatPoints = Math.max(0, this.heatPoints - dt * 6.5);
+    }
+    this.wantedLevel = this.heatPoints > 65 ? 2 : this.heatPoints > 28 ? 1 : 0;
+
+    // Alternating police roof lightbars
+    const t = this.clock.elapsedTime;
+    if (this.wantedLevel > 0) {
+      const flash = Math.sin(t * 15) > 0;
+      pol.redBarMat.emissiveIntensity = flash ? 2.8 : 0.2;
+      pol.blueBarMat.emissiveIntensity = flash ? 0.2 : 2.8;
+    } else {
+      pol.redBarMat.emissiveIntensity = 0.4;
+      pol.blueBarMat.emissiveIntensity = 0.4;
     }
   }
 
@@ -1093,7 +1405,24 @@ export class GameEngine {
       for (const w of car.rig.wheels) {
         w.rotation.x += car.speed * dt * 2.0 * car.rig.wheelRollDir;
       }
+      if (this.activeVehicle && this.screenMode === 'playing') {
+        const d = Math.hypot(
+          car.rig.root.position.x - this.playerPos.x,
+          car.rig.root.position.z - this.playerPos.z
+        );
+        if (d < 2.2) {
+          this.heatPoints = Math.min(100, this.heatPoints + dt * 45);
+        }
+      }
     }
+  }
+
+  private updateHugScene(dt: number) {
+    if (!this.playerRig) return;
+    animateHumanRig(this.playerRig, 'hug', dt);
+    this.playerRig.root.position.copy(this.playerPos);
+    this.playerRig.root.rotation.y = this.playerYaw;
+    this.camYaw += dt * 0.35;
   }
 
   private updateKissScene(dt: number) {
@@ -1124,9 +1453,10 @@ export class GameEngine {
 
   private updateThirdPersonCamera(dt: number) {
     const isDriving = Boolean(this.activeVehicle);
-    const dist = this.kissTimer > 0 ? 2.4 : isDriving ? 6.6 : this.inApartment ? 3.8 : 4.6;
+    const closeRomantic = this.kissTimer > 0 || this.hugTimer > 0;
+    const dist = closeRomantic ? 2.4 : isDriving ? 6.6 : this.inApartment ? 3.8 : 4.6;
     const targetHeight = isDriving ? 1.25 : 1.48;
-    const shoulderOffset = isDriving || this.kissTimer > 0 ? 0 : 0.32;
+    const shoulderOffset = isDriving || closeRomantic ? 0 : 0.32;
 
     const horizDist = Math.cos(this.camPitch) * dist;
     const vertDist = Math.sin(this.camPitch) * dist;

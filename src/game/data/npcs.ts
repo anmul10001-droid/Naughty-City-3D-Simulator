@@ -1,4 +1,9 @@
-import { NpcProfile, NpcRelationshipState, RelationshipTier } from '../../types/game';
+import {
+  NpcProfile,
+  NpcRelationshipState,
+  NpcScheduleSlot,
+  RelationshipTier,
+} from '../../types/game';
 
 export const NPC_PROFILES: NpcProfile[] = [
   {
@@ -19,6 +24,40 @@ export const NPC_PROFILES: NpcProfile[] = [
     accentColor: '#d9b56c',
     homePos: { x: -12, z: 8 },
     patrolRadius: 7,
+    schedule: [
+      {
+        startHour: 6,
+        endHour: 12,
+        locationName: 'Café Solis Patio',
+        x: -12,
+        z: 11.5,
+        activity: 'Morning espresso & editing photos',
+      },
+      {
+        startHour: 12,
+        endHour: 18,
+        locationName: 'Central Park Fountain',
+        x: -29,
+        z: 25,
+        activity: 'Shooting natural-light park portraits',
+      },
+      {
+        startHour: 18,
+        endHour: 24,
+        locationName: 'Bistro Noir Corner',
+        x: 15,
+        z: -12,
+        activity: 'Capturing neon street photography',
+      },
+      {
+        startHour: 0,
+        endHour: 6,
+        locationName: 'Skyline Quarter',
+        x: -13,
+        z: 9,
+        activity: 'Heading back along Downtown Avenue',
+      },
+    ],
     greetings: [
       'Hey! I was just adjusting my lens for the light here—glad you stopped by.',
       'There you are. The city looks way better when you are walking around it.',
@@ -29,14 +68,29 @@ export const NPC_PROFILES: NpcProfile[] = [
       'If I ask you to stand a little closer, is that for composition or just for me?',
       'I love the way you carry yourself. Confident, but actually listening.',
     ],
+    holdHandsLines: [
+      '"Yes, I\'d like that." Elena laces her fingers comfortably with yours as you walk.',
+      '"Of course—your hand is warm." She smiles and steps closer beside you.',
+    ],
+    hugLines: [
+      '"Yes, come here." Elena wraps her arms gently around your shoulders in a warm embrace.',
+      '"I\'d really like a hug right now." She leans in softly against your jacket.',
+    ],
     kissLines: [
-      'Elena steps in close, resting a gentle hand against your jacket before sharing a warm, lingering kiss.',
-      'She smiles softly as the city lights blur behind you both, leaning in for a tender kiss.',
+      '"Yes..." Elena steps in close, resting a gentle hand against your jacket before sharing a warm, lingering kiss.',
+      '"I wanted you to ask." She smiles softly as the city lights blur behind you both.',
     ],
     apartmentLines: [
-      'I would love to see the skyline view from your penthouse. Lead the way.',
-      'Just the two of us, away from the street noise? That sounds perfect tonight.',
+      '"Yes, I\'d like to. Let\'s head up and enjoy the skyline view together."',
+      '"Yes, I\'d love that—away from the street noise sounds perfect tonight."',
     ],
+    refusalLines: {
+      holdHands: '"No, let\'s just walk side by side for now—we just met."',
+      hug: '"Not yet, let\'s talk a little more first."',
+      kiss: '"No, I\'d rather take things slower and get to know you first."',
+      drive: '"No thanks, I want to finish my photo walk here for now."',
+      apartment: '"No, I\'d rather stay here. Maybe after we know each other better."',
+    },
     dialogueTopics: [
       {
         id: 'photo',
@@ -96,6 +150,40 @@ export const NPC_PROFILES: NpcProfile[] = [
     accentColor: '#b89658',
     homePos: { x: 24, z: -18 },
     patrolRadius: 8,
+    schedule: [
+      {
+        startHour: 6,
+        endHour: 12,
+        locationName: 'Gallery Row',
+        x: 28,
+        z: -15,
+        activity: 'Curating morning gallery exhibitions',
+      },
+      {
+        startHour: 12,
+        endHour: 18,
+        locationName: 'Vogue & Co. Plaza',
+        x: 21,
+        z: 10,
+        activity: 'Browsing boutique design pieces',
+      },
+      {
+        startHour: 18,
+        endHour: 24,
+        locationName: 'Bistro Noir & Velvet Lounge',
+        x: 20,
+        z: -11,
+        activity: 'Evening tasting dinner & jazz',
+      },
+      {
+        startHour: 0,
+        endHour: 6,
+        locationName: 'Velvet Lounge',
+        x: 31,
+        z: 14,
+        activity: 'Late-night lounge cocktail hour',
+      },
+    ],
     greetings: [
       'Good timing. I just stepped out of the gallery for fresh air.',
       'You have an uncanny knack for appearing right when the evening gets interesting.',
@@ -106,14 +194,29 @@ export const NPC_PROFILES: NpcProfile[] = [
       'Careful with that look. Curators are trained to recognize rare treasures.',
       'Dinner at Bistro Noir sounds infinitely better with you across the table.',
     ],
+    holdHandsLines: [
+      '"Yes, you may." Sophia slips her hand smoothly into yours with an amused smile.',
+      '"I\'d like that." She matches her stride cleanly to yours along the avenue.',
+    ],
+    hugLines: [
+      '"Yes, of course." Sophia steps into a poised, warm embrace, resting her cheek lightly near yours.',
+      '"Always welcome." She returns your hug gently.',
+    ],
     kissLines: [
-      'Sophia brushes a strand of blonde hair behind her ear and meets you in a poised, affectionate kiss.',
-      'She laughs softly against your lips, holding your lapel as street lamps glow overhead.',
+      '"Yes." Sophia brushes a strand of blonde hair behind her ear and meets you in a poised, affectionate kiss.',
+      '"I was hoping you\'d ask." She laughs softly against your lips as street lamps glow overhead.',
     ],
     apartmentLines: [
-      'I have been curious about your taste in interiors. Pour us something nice upstairs?',
-      'A private night overlooking the city sounds far better than another gallery reception.',
+      '"Yes, I\'d like to. Pour us something nice upstairs overlooking the skyline?"',
+      '"Yes, let\'s go. A quiet night at your penthouse sounds far better than another crowded reception."',
     ],
+    refusalLines: {
+      holdHands: '"No thank you—let\'s keep things casual while we talk."',
+      hug: '"No, I prefer a little personal space until we know each other better."',
+      kiss: '"No, not yet. Charm me over dinner or conversation first."',
+      drive: '"No, I\'d rather stay near the gallery district right now."',
+      apartment: '"No, I\'d rather stay here tonight. Let\'s spend more time together first."',
+    },
     dialogueTopics: [
       {
         id: 'art',
@@ -173,6 +276,40 @@ export const NPC_PROFILES: NpcProfile[] = [
     accentColor: '#d96b43',
     homePos: { x: -24, z: -20 },
     patrolRadius: 10,
+    schedule: [
+      {
+        startHour: 6,
+        endHour: 12,
+        locationName: 'Café Solis Counter',
+        x: -14,
+        z: 14,
+        activity: 'Pulling morning espresso shots',
+      },
+      {
+        startHour: 12,
+        endHour: 18,
+        locationName: 'Central Park Walk',
+        x: -31,
+        z: 27,
+        activity: 'Skate/headphones stroll in the park',
+      },
+      {
+        startHour: 18,
+        endHour: 24,
+        locationName: 'Velvet Lounge DJ Booth',
+        x: 31,
+        z: 16,
+        activity: 'Spinning evening rooftop & club vinyl',
+      },
+      {
+        startHour: 0,
+        endHour: 6,
+        locationName: 'Skyline Avenue',
+        x: -18,
+        z: -12,
+        activity: 'Winding down after her club set',
+      },
+    ],
     greetings: [
       'Yo! Just finished testing a new playlist—what is the move today?',
       'Look who finally left the penthouse! Ready to cruise the block?',
@@ -183,14 +320,29 @@ export const NPC_PROFILES: NpcProfile[] = [
       'If you drive me down the avenue tonight, I promise to control the aux.',
       'You have got this calm energy that totally balances out my chaos.',
     ],
+    holdHandsLines: [
+      '"Yes, definitely!" Maya grabs your hand with a bright grin.',
+      '"Aww, yes—lead the way!" She swings your linked hands playfully.',
+    ],
+    hugLines: [
+      '"Yes! Come here!" Maya gives you an enthusiastic, warm hug.',
+      '"Best part of my shift—yes." She wraps both arms around you.',
+    ],
     kissLines: [
-      'Maya grins, hooks her fingers into your collar, and pulls you into a playful, electric kiss.',
-      'She leans up on her toes with a bright laugh before kissing you right under the park trees.',
+      '"Yes!" Maya grins, hooks her fingers gently into your collar, and leans into a playful, electric kiss.',
+      '"Thought you\'d never ask." She leans up on her toes with a bright laugh before kissing you.',
     ],
     apartmentLines: [
-      'Wait, you actually have a penthouse here? Let’s go check out that view!',
-      'Throw on some music upstairs and I am totally in.',
+      '"Yes, I\'d like to! Throw on some music upstairs and show me that view!"',
+      '"Count me in—let\'s head up to your penthouse."',
     ],
+    refusalLines: {
+      holdHands: '"No, let\'s hang out a little more before getting cozy!"',
+      hug: '"Rain check on the hug—let\'s chat or grab coffee first."',
+      kiss: '"Whoa, slow down—let\'s build some real chemistry first!"',
+      drive: '"No thanks, I\'m hanging near the club set right now."',
+      apartment: '"No, I\'d rather stay here for now. Let\'s go on a date or cruise first!"',
+    },
     dialogueTopics: [
       {
         id: 'music',
@@ -201,7 +353,7 @@ export const NPC_PROFILES: NpcProfile[] = [
             label: 'Hop on my ride anytime—I know the best skyline loop.',
             friendshipDelta: 10,
             romanceDelta: 10,
-            npcReply: 'Say less! Keep a helmet or a passenger seat warm for me.',
+            npcReply: 'Say less! Keep a passenger seat warm for me.',
           },
           {
             label: 'Send me your weekend rooftop setlist.',
@@ -250,6 +402,40 @@ export const NPC_PROFILES: NpcProfile[] = [
     accentColor: '#d4af37',
     homePos: { x: 20, z: 18 },
     patrolRadius: 9,
+    schedule: [
+      {
+        startHour: 6,
+        endHour: 12,
+        locationName: 'Skyline Construction Plaza',
+        x: -17,
+        z: -14,
+        activity: 'Inspecting downtown architectural blueprints',
+      },
+      {
+        startHour: 12,
+        endHour: 18,
+        locationName: 'Vogue & Co. Boutique',
+        x: 20,
+        z: 12,
+        activity: 'Reviewing boutique facade lighting',
+      },
+      {
+        startHour: 18,
+        endHour: 24,
+        locationName: 'Waterfront & Velvet Lounge',
+        x: 29,
+        z: 18,
+        activity: 'Evening drink after site reviews',
+      },
+      {
+        startHour: 0,
+        endHour: 6,
+        locationName: 'Bistro Noir Avenue',
+        x: 19,
+        z: -13,
+        activity: 'Night stroll along Waterfront Plaza',
+      },
+    ],
     greetings: [
       'Glad I caught you between site reviews. How is the city treating you?',
       'Always good seeing a familiar face out on the avenue.',
@@ -260,14 +446,29 @@ export const NPC_PROFILES: NpcProfile[] = [
       'Careful—I take quality very seriously, and you are making quite an impression.',
       'Walk with me for a block. Let’s pretend neither of us has a calendar.',
     ],
+    holdHandsLines: [
+      '"Yes, I\'d like that." Chloe takes your hand steadily as you stroll.',
+      '"Good idea." Her fingers curl warmly around yours.',
+    ],
+    hugLines: [
+      '"Yes, come here." Chloe steps in for a calm, reassuring embrace.',
+      '"I needed that today." She rests her hand warmly against your back.',
+    ],
     kissLines: [
-      'Chloe places a warm palm against your cheek, holding your gaze before a slow, confident kiss.',
-      'She exhales softly and leans into you, sharing a deep, unhurried kiss beside the boutique lights.',
+      '"Yes." Chloe places a warm palm against your cheek, holding your gaze before a slow, confident kiss.',
+      '"I\'d love that." She exhales softly and shares a deep, unhurried kiss beside the lights.',
     ],
     apartmentLines: [
-      'I designed half the balconies on that tower—let’s see how yours looks from the inside.',
-      'A quiet evening at your place sounds like exactly what I needed tonight.',
+      '"Yes, I\'d like to. I designed half the balconies on that tower—let\'s see yours from the inside."',
+      '"Yes. A quiet evening at your place sounds like exactly what I needed tonight."',
     ],
+    refusalLines: {
+      holdHands: '"No, I\'d rather keep my hands free for now."',
+      hug: '"No thank you—let\'s build some trust first."',
+      kiss: '"No, I never rush things. Earn a little more closeness first."',
+      drive: '"No, I still have notes to finish at the plaza right now."',
+      apartment: '"No, I\'d rather stay here. Let\'s share a date or conversation first."',
+    },
     dialogueTopics: [
       {
         id: 'skyline',
@@ -278,7 +479,7 @@ export const NPC_PROFILES: NpcProfile[] = [
             label: 'Come up sometime and tell me if I styled my place right.',
             friendshipDelta: 8,
             romanceDelta: 12,
-            npcReply: 'Is that a design critique or an invitation? Either way, yes.',
+            npcReply: 'Is that a design critique or an invitation? Keep talking like that and I might say yes.',
           },
           {
             label: 'Your work gives this whole district its character.',
@@ -310,6 +511,18 @@ export const NPC_PROFILES: NpcProfile[] = [
     ],
   },
 ];
+
+export function getNpcScheduledSlot(npc: NpcProfile, timeMinutes: number): NpcScheduleSlot {
+  const hour = ((timeMinutes % 1440) + 1440) % 1440 / 60;
+  for (const slot of npc.schedule) {
+    if (slot.startHour <= slot.endHour) {
+      if (hour >= slot.startHour && hour < slot.endHour) return slot;
+    } else {
+      if (hour >= slot.startHour || hour < slot.endHour) return slot;
+    }
+  }
+  return npc.schedule[0];
+}
 
 export function createInitialRelationships(): Record<string, NpcRelationshipState> {
   const result: Record<string, NpcRelationshipState> = {};

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import {
   ActiveDateState,
+  CityMission,
   GameScreen,
   GameSettings,
   GiftItem,
@@ -13,6 +14,7 @@ import {
   NpcRelationshipState,
   PlayerAppearance,
   SaveGameData,
+  WeatherType,
   WorldLocation,
 } from './types/game';
 import { GameEngine } from './game/engine/GameEngine';
@@ -58,9 +60,14 @@ const INITIAL_HUD: HudSnapshot = {
   cash: 280,
   day: 1,
   timeMinutes: 630,
+  weather: 'clear',
+  wantedLevel: 0,
   currentZone: 'Skyline District',
   inApartment: false,
   drivingVehicleName: null,
+  companionNpcId: null,
+  companionNpcName: null,
+  holdingHands: false,
   nearbyNpcId: null,
   nearbyNpcName: null,
   nearbyNpcDistance: 99,
@@ -120,6 +127,8 @@ export default function App() {
   });
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [activeDate, setActiveDate] = useState<ActiveDateState | null>(null);
+  const [activeMission, setActiveMission] = useState<CityMission | null>(null);
+  const [completedMissions, setCompletedMissions] = useState<string[]>([]);
 
   // Sub-modals
   const [showSettings, setShowSettings] = useState(false);
@@ -226,6 +235,7 @@ export default function App() {
       playerPos: ser.playerPos,
       inventory,
       relationships,
+      completedMissions,
       settings,
     };
     try {
@@ -235,17 +245,19 @@ export default function App() {
     } catch {
       showToast('Unable to save to local storage.');
     }
-  }, [appearance, inventory, relationships, settings, showToast]);
+  }, [appearance, completedMissions, inventory, relationships, settings, showToast]);
 
   const handleNewGame = () => {
     const freshRel = createInitialRelationships();
     setRelationships(freshRel);
     setInventory({ artisan_latte: 1 });
     setActiveDate(null);
+    setActiveMission(null);
+    setCompletedMissions([]);
     setTalkingNpcId(null);
     engineRef.current?.resetForNewGame(appearance);
     setScreen('playing');
-    showToast('Welcome to Naughty City. Explore, drive, or talk to locals!');
+    showToast('Welcome to Naughty City. Explore, drive, or meet locals!');
   };
 
   const handleContinueGame = () => {
@@ -259,7 +271,9 @@ export default function App() {
     setAppearance(restoredAppearance);
     setRelationships(saveData.relationships || createInitialRelationships());
     setInventory(saveData.inventory || {});
+    setCompletedMissions(saveData.completedMissions || []);
     setActiveDate(null);
+    setActiveMission(null);
     engineRef.current?.loadState({
       appearance: restoredAppearance,
       cash: saveData.cash,
@@ -354,6 +368,14 @@ export default function App() {
       eng.adjustStats(-35, 45, 75);
       soundFX.playChime('warm');
       showToast('Enjoyed dinner at Bistro Noir (+45% Energy).');
+    } else if (loc.id === 'velvet_club') {
+      if (hud.cash < 25) {
+        showToast('Need $25 cover & drinks at Velvet Lounge.');
+        return;
+      }
+      eng.adjustStats(-25, 20, 90);
+      soundFX.playChime('warm');
+      showToast('Enjoyed music & drinks at Velvet Lounge (+20% Energy).');
     } else if (loc.id === 'central_park') {
       eng.adjustStats(0, 35, 45);
       soundFX.playChime('warm');
@@ -382,30 +404,49 @@ export default function App() {
     engineRef.current.clearDate();
   };
 
+  const handleCompleteMission = () => {
+    if (!activeMission || !engineRef.current) return;
+    engineRef.current.adjustStats(activeMission.rewardCash, -12, 45);
+    setCompletedMissions((prev) =>
+      prev.includes(activeMission.id) ? prev : [...prev, activeMission.id]
+    );
+    showToast(`Gig complete! Earned +$${activeMission.rewardCash}.`);
+    setActiveMission(null);
+  };
+
   const handleRomanticEvening = (npcId: string) => {
     const npc = NPC_PROFILES.find((n) => n.id === npcId);
     setTalkingNpcId(null);
     engineRef.current?.setTalkTarget(null);
 
-    // Tasteful fade-to-black non-graphic romantic transition
+    // Non-explicit cinematic apartment transition:
+    // enter apartment -> door closes -> fade to black -> time passes -> scene resumes later
+    if (!hud.inApartment) {
+      engineRef.current?.enterApartment(npcId);
+    }
+
     setFadeScene({
       active: true,
-      caption: `You and ${npc?.name ?? 'your partner'} share a quiet, romantic evening overlooking the city lights…`,
+      caption: `You and ${npc?.name ?? 'your partner'} enter Skyline Penthouse… The door closes quietly behind you.`,
     });
 
     window.setTimeout(() => {
-      if (!hud.inApartment) {
-        engineRef.current?.enterApartment(npcId);
-      }
+      setFadeScene({
+        active: true,
+        caption: 'Time passes quietly while the city lights shimmer below…',
+      });
+    }, 1450);
+
+    window.setTimeout(() => {
       engineRef.current?.adjustStats(0, 100, 420);
       updateNpcRelationship(npcId, 14, 18, {
         apartmentVisited: true,
         mood: 'Affectionate',
-        lastMessage: `Last night in your penthouse was unforgettable. Text me later today.`,
+        lastMessage: `Had such a peaceful night at your penthouse. Text me later today.`,
       });
       setFadeScene({ active: false, caption: '' });
-      showToast(`Morning after a romantic night with ${npc?.name}. Energy restored!`);
-    }, 2600);
+      showToast(`Scene resumes later in the penthouse with ${npc?.name} (+100% Energy).`);
+    }, 3200);
   };
 
   const talkingNpc = talkingNpcId
@@ -463,6 +504,7 @@ export default function App() {
           hud={hud}
           appearance={appearance}
           activeDate={activeDate}
+          activeMission={activeMission}
           toastMessage={toast}
           onJoystickMove={(x, y) => engineRef.current?.setJoystick(x, y)}
           onCameraRotate={(dx, dy) => engineRef.current?.rotateCamera(dx, dy)}
@@ -477,6 +519,23 @@ export default function App() {
           onOpenPhone={() => setShowPhone(true)}
           onPause={() => setScreen('paused')}
           onCompleteDateHere={handleCompleteDate}
+          onCompleteMissionHere={handleCompleteMission}
+          onReleaseHands={() => {
+            engineRef.current?.setHoldingHands(null);
+            showToast('Released hands.');
+          }}
+          onClearCompanion={() => {
+            engineRef.current?.setCompanionNpc(null);
+            showToast('Parted ways for now.');
+          }}
+          onPayCitation={() => {
+            const paid = engineRef.current?.payPoliceCitation();
+            if (paid) {
+              showToast('Paid $40 Metro Police traffic citation.');
+            } else {
+              showToast('Need $40 cash to pay your traffic citation.');
+            }
+          }}
         />
       )}
 
@@ -487,6 +546,8 @@ export default function App() {
           relationship={relationships[talkingNpc.id]}
           inventory={inventory}
           inApartment={hud.inApartment}
+          isHoldingHands={hud.holdingHands && hud.companionNpcId === talkingNpc.id}
+          isCompanion={hud.companionNpcId === talkingNpc.id}
           onClose={() => {
             setTalkingNpcId(null);
             engineRef.current?.setTalkTarget(null);
@@ -519,14 +580,32 @@ export default function App() {
             engineRef.current?.setTalkTarget(null);
             showToast(`Heading to ${venue.name} for your date!`);
           }}
+          onToggleHoldHands={(npcId) => {
+            const currentlyHolding = hud.holdingHands && hud.companionNpcId === npcId;
+            engineRef.current?.setHoldingHands(currentlyHolding ? null : npcId);
+          }}
+          onTriggerHug={(npcId) => {
+            engineRef.current?.triggerHugAnimation(npcId);
+          }}
           onTriggerKiss={(npcId) => {
             engineRef.current?.triggerKissAnimation(npcId);
+          }}
+          onStartDriveTogether={(npcId) => {
+            const currentlyWith = hud.companionNpcId === npcId;
+            engineRef.current?.setCompanionNpc(currentlyWith ? null : npcId);
           }}
           onInviteToApartment={(npcId) => {
             setTalkingNpcId(null);
             engineRef.current?.setTalkTarget(null);
-            engineRef.current?.enterApartment(npcId);
-            showToast('Arrived at Skyline Penthouse together.');
+            setFadeScene({
+              active: true,
+              caption: `You enter Skyline Penthouse together… The door closes behind you.`,
+            });
+            window.setTimeout(() => {
+              engineRef.current?.enterApartment(npcId);
+              setFadeScene({ active: false, caption: '' });
+              showToast('Arrived at Skyline Penthouse together.');
+            }, 1300);
           }}
           onRomanticEvening={handleRomanticEvening}
         />
@@ -539,6 +618,8 @@ export default function App() {
           appearance={appearance}
           relationships={relationships}
           inventory={inventory}
+          activeMission={activeMission}
+          completedMissions={completedMissions}
           onClose={() => setShowPhone(false)}
           onSendMessage={(npcId, kind) => {
             const npc = NPC_PROFILES.find((n) => n.id === npcId);
@@ -559,6 +640,10 @@ export default function App() {
             engineRef.current?.adjustStats(0, 0, mins);
             showToast('Time advanced.');
           }}
+          onChangeWeather={(w: WeatherType) => {
+            engineRef.current?.setWeather(w);
+            showToast(`Weather set to ${w}.`);
+          }}
           onWorkShift={() => {
             if (hud.energy < 25) {
               showToast('Too tired! Rest at Central Park or your Penthouse first.');
@@ -566,6 +651,10 @@ export default function App() {
             }
             engineRef.current?.adjustStats(95, -25, 180);
             showToast('Completed freelance design gig (+$95, -25% Energy).');
+          }}
+          onStartMission={(mission) => {
+            setActiveMission(mission);
+            showToast(`Started gig: ${mission.title}`);
           }}
           onNavigateTo={(x, z, label) => {
             engineRef.current?.teleportNear(x, z);
@@ -627,7 +716,7 @@ export default function App() {
         />
       )}
 
-      {/* Tasteful Fade-to-Black Romantic Transition Overlay */}
+      {/* Non-explicit Fade-to-Black Cinematic Apartment Transition */}
       <div
         className={`fixed inset-0 z-50 bg-black flex items-center justify-center p-8 transition-opacity duration-700 ${
           fadeScene.active ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'

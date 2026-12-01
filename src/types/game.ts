@@ -2,6 +2,8 @@ export type GameScreen = 'menu' | 'customizing' | 'playing' | 'paused' | 'exited
 
 export type GraphicsQuality = 'high' | 'balanced' | 'android_battery';
 
+export type WeatherType = 'clear' | 'overcast' | 'rain';
+
 export type MaleHairstyleId =
   | 'taper'
   | 'textured_crop'
@@ -40,19 +42,13 @@ export type RelationshipTier =
   | 'Dating'
   | 'Partner';
 
-export interface DialogueNode {
-  id: string;
-  npcLine: string;
-  choices: {
-    label: string;
-    nextId?: string;
-    friendshipDelta?: number;
-    romanceDelta?: number;
-    energyCost?: number;
-    minFriendship?: number;
-    minRomance?: number;
-    replyLine: string;
-  }[];
+export interface NpcScheduleSlot {
+  startHour: number;
+  endHour: number;
+  locationName: string;
+  x: number;
+  z: number;
+  activity: string;
 }
 
 export interface NpcProfile {
@@ -73,10 +69,20 @@ export interface NpcProfile {
   accentColor: string;
   homePos: { x: number; z: number };
   patrolRadius: number;
+  schedule: NpcScheduleSlot[];
   greetings: string[];
   flirtLines: string[];
+  holdHandsLines: string[];
+  hugLines: string[];
   kissLines: string[];
   apartmentLines: string[];
+  refusalLines: {
+    holdHands: string;
+    hug: string;
+    kiss: string;
+    drive: string;
+    apartment: string;
+  };
   dialogueTopics: {
     id: string;
     title: string;
@@ -113,7 +119,7 @@ export interface GiftItem {
 export interface WorldLocation {
   id: string;
   name: string;
-  category: 'apartment' | 'cafe' | 'restaurant' | 'shop' | 'park';
+  category: 'apartment' | 'cafe' | 'restaurant' | 'club' | 'shop' | 'park';
   x: number;
   z: number;
   interactRadius: number;
@@ -127,6 +133,19 @@ export interface ActiveDateState {
   venueName: string;
   startedAtMinutes: number;
   arrived: boolean;
+}
+
+export interface CityMission {
+  id: string;
+  title: string;
+  description: string;
+  targetLocationId: string;
+  targetLocationName: string;
+  targetX: number;
+  targetZ: number;
+  rewardCash: number;
+  requiresVehicle?: boolean;
+  nightOnly?: boolean;
 }
 
 export interface GameSettings {
@@ -154,9 +173,14 @@ export interface HudSnapshot {
   cash: number;
   day: number;
   timeMinutes: number; // 0..1440
+  weather: WeatherType;
+  wantedLevel: number; // 0..3
   currentZone: string;
   inApartment: boolean;
   drivingVehicleName: string | null;
+  companionNpcId: string | null;
+  companionNpcName: string | null;
+  holdingHands: boolean;
   nearbyNpcId: string | null;
   nearbyNpcName: string | null;
   nearbyNpcDistance: number;
@@ -178,5 +202,6 @@ export interface SaveGameData {
   playerPos: { x: number; z: number; yaw: number };
   inventory: Record<string, number>;
   relationships: Record<string, NpcRelationshipState>;
+  completedMissions?: string[];
   settings: GameSettings;
 }

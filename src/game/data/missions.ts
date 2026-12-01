@@ -1,0 +1,45 @@
+import { CityMission } from '../../types/game';
+
+export const CITY_MISSIONS: CityMission[] = [
+  {
+    id: 'espresso_courier',
+    title: 'Café Solis Espresso Run',
+    description: 'Pick up fresh artisan espresso beans near Café Solis for your morning hustle.',
+    targetLocationId: 'cafe_solis',
+    targetLocationName: 'Café Solis',
+    targetX: -12.5,
+    targetZ: 14.5,
+    rewardCash: 90,
+  },
+  {
+    id: 'vip_bistro_drop',
+    title: 'VIP Bistro Noir Delivery',
+    description: 'Deliver curated gallery invitations to Bistro Noir across the avenue.',
+    targetLocationId: 'bistro_noir',
+    targetLocationName: 'Bistro Noir',
+    targetX: 20,
+    targetZ: -11.5,
+    rewardCash: 120,
+    requiresVehicle: true,
+  },
+  {
+    id: 'boutique_pick',
+    title: 'Vogue & Co. Package Pickup',
+    description: 'Collect a reserved luxury parcel from Vogue & Co. Boutique.',
+    targetLocationId: 'vogue_shop',
+    targetLocationName: 'Vogue & Co. Boutique',
+    targetX: 20,
+    targetZ: 11.5,
+    rewardCash: 105,
+  },
+  {
+    id: 'velvet_vip',
+    title: 'Velvet Lounge Promoter Gig',
+    description: 'Check in at Velvet Lounge in Waterfront Plaza to collect tonight’s VIP promoter payout.',
+    targetLocationId: 'velvet_club',
+    targetLocationName: 'Velvet Lounge',
+    targetX: 30,
+    targetZ: 19,
+    rewardCash: 140,
+  },
+];

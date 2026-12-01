@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { Heart, MessageCircle, Gift, CalendarHeart, Sparkles, Home, X } from 'lucide-react';
+import {
+  Heart,
+  MessageCircle,
+  Gift,
+  CalendarHeart,
+  Sparkles,
+  Home,
+  X,
+  Car,
+  Users,
+  Smile,
+} from 'lucide-react';
 import {
   GiftItem,
   NpcProfile,
@@ -15,6 +26,8 @@ interface DialogueModalProps {
   relationship: NpcRelationshipState;
   inventory: Record<string, number>;
   inApartment: boolean;
+  isHoldingHands: boolean;
+  isCompanion: boolean;
   onClose: () => void;
   onUpdateRelationship: (
     npcId: string,
@@ -24,7 +37,10 @@ interface DialogueModalProps {
   ) => void;
   onGiveGift: (npcId: string, gift: GiftItem) => void;
   onStartDate: (npcId: string, venue: WorldLocation) => void;
+  onToggleHoldHands: (npcId: string) => void;
+  onTriggerHug: (npcId: string) => void;
   onTriggerKiss: (npcId: string) => void;
+  onStartDriveTogether: (npcId: string) => void;
   onInviteToApartment: (npcId: string) => void;
   onRomanticEvening: (npcId: string) => void;
 }
@@ -51,6 +67,16 @@ const DATE_VENUES: WorldLocation[] = [
     actionLabel: 'Enjoy Date',
   },
   {
+    id: 'velvet_club',
+    name: 'Velvet Lounge',
+    category: 'club',
+    x: 29.8,
+    z: 19.5,
+    interactRadius: 3.8,
+    description: 'Neon cocktail club & DJ lounge',
+    actionLabel: 'Enjoy Date',
+  },
+  {
     id: 'central_park',
     name: 'Central Park Fountain',
     category: 'park',
@@ -67,46 +93,133 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
   relationship,
   inventory,
   inApartment,
+  isHoldingHands,
+  isCompanion,
   onClose,
   onUpdateRelationship,
   onGiveGift,
   onStartDate,
+  onToggleHoldHands,
+  onTriggerHug,
   onTriggerKiss,
+  onStartDriveTogether,
   onInviteToApartment,
   onRomanticEvening,
 }) => {
+  const [playerPrompt, setPlayerPrompt] = useState<string | null>(null);
   const [line, setLine] = useState<string>(
     npc.greetings[Math.floor(Math.random() * npc.greetings.length)]
   );
   const [activeTab, setActiveTab] = useState<'main' | 'topics' | 'gifts' | 'date'>('main');
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [pendingApartmentGo, setPendingApartmentGo] = useState(false);
 
   const tier = getRelationshipTier(relationship.friendship, relationship.romance);
-  const canKiss = true;
-  const canInviteApt = true;
+  const canHoldHands = relationship.friendship >= 25;
+  const canHug = relationship.friendship >= 30 && relationship.romance >= 10;
+  const canKiss = relationship.friendship >= 38 && relationship.romance >= 30;
+  const canDriveTogether = relationship.friendship >= 25;
+  const canInviteApt = relationship.friendship >= 50 && relationship.romance >= 50;
 
   const ownedGifts = GIFT_ITEMS.filter((g) => (inventory[g.id] || 0) > 0);
   const activeTopic = npc.dialogueTopics.find((t) => t.id === selectedTopicId);
+  const firstName = npc.name.split(' ')[0];
 
   const handleFlirt = () => {
+    setPendingApartmentGo(false);
     soundFX.playChime('warm');
+    setPlayerPrompt(null);
     const flirtLine = npc.flirtLines[Math.floor(Math.random() * npc.flirtLines.length)];
     setLine(flirtLine);
     onUpdateRelationship(npc.id, 6, 12, { mood: 'Flirty' });
   };
 
-  const handleKiss = () => {
-    const kLine = npc.kissLines[Math.floor(Math.random() * npc.kissLines.length)];
-    setLine(kLine);
-    onUpdateRelationship(npc.id, 6, 15, { kissed: true, mood: 'Affectionate' });
-    onTriggerKiss(npc.id);
+  const handleHoldHandsAsk = () => {
+    setPendingApartmentGo(false);
+    if (isHoldingHands) {
+      soundFX.playUiClick();
+      setPlayerPrompt('Let’s pause holding hands for a moment.');
+      setLine(`"Sure thing." ${firstName} smiles warmly beside you.`);
+      onToggleHoldHands(npc.id);
+      return;
+    }
+
+    setPlayerPrompt('“Would you like to hold hands while we walk?”');
+    if (canHoldHands) {
+      soundFX.playChime('warm');
+      const hLine = npc.holdHandsLines[Math.floor(Math.random() * npc.holdHandsLines.length)];
+      setLine(hLine);
+      onUpdateRelationship(npc.id, 5, 6, { mood: 'Warm' });
+      onToggleHoldHands(npc.id);
+    } else {
+      soundFX.playUiClick();
+      setLine(npc.refusalLines.holdHands);
+    }
   };
 
-  const handleApartmentInvite = () => {
-    soundFX.playChime('romance');
-    const aLine = npc.apartmentLines[Math.floor(Math.random() * npc.apartmentLines.length)];
-    setLine(aLine);
-    onInviteToApartment(npc.id);
+  const handleHugAsk = () => {
+    setPendingApartmentGo(false);
+    setPlayerPrompt('“May I give you a hug?”');
+    if (canHug) {
+      soundFX.playChime('warm');
+      const hugLine = npc.hugLines[Math.floor(Math.random() * npc.hugLines.length)];
+      setLine(hugLine);
+      onUpdateRelationship(npc.id, 6, 8, { mood: 'Affectionate' });
+      onTriggerHug(npc.id);
+    } else {
+      soundFX.playUiClick();
+      setLine(npc.refusalLines.hug);
+    }
+  };
+
+  const handleKissAsk = () => {
+    setPendingApartmentGo(false);
+    setPlayerPrompt('“May I kiss you?”');
+    if (canKiss) {
+      const kLine = npc.kissLines[Math.floor(Math.random() * npc.kissLines.length)];
+      setLine(kLine);
+      onUpdateRelationship(npc.id, 6, 14, { kissed: true, mood: 'Affectionate' });
+      onTriggerKiss(npc.id);
+    } else {
+      soundFX.playUiClick();
+      setLine(npc.refusalLines.kiss);
+    }
+  };
+
+  const handleDriveTogetherAsk = () => {
+    setPendingApartmentGo(false);
+    if (isCompanion) {
+      soundFX.playUiClick();
+      setPlayerPrompt('“Want to head back to your routine for now?”');
+      setLine(`"Sure—catch up with me anytime!"`);
+      onStartDriveTogether(npc.id);
+      return;
+    }
+
+    setPlayerPrompt('“Would you like to cruise around the city together?”');
+    if (canDriveTogether) {
+      soundFX.playChime('warm');
+      setLine(`"Yes, I'd love that! Walk to your car or motorcycle and I'll hop in with you."`);
+      onUpdateRelationship(npc.id, 4, 4, { mood: 'Playful' });
+      onStartDriveTogether(npc.id);
+    } else {
+      soundFX.playUiClick();
+      setLine(npc.refusalLines.drive);
+    }
+  };
+
+  const handleApartmentAsk = () => {
+    setPlayerPrompt('“Would you like to come to my apartment?”');
+    if (canInviteApt) {
+      soundFX.playChime('romance');
+      const aLine = npc.apartmentLines[Math.floor(Math.random() * npc.apartmentLines.length)];
+      setLine(aLine);
+      setPendingApartmentGo(true);
+    } else {
+      soundFX.playUiClick();
+      setPendingApartmentGo(false);
+      setLine(npc.refusalLines.apartment);
+    }
   };
 
   return (
@@ -118,7 +231,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-base sm:text-lg font-bold text-white">{npc.name}</h3>
               <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">
-                Age {npc.age} · {npc.role}
+                Adult · Age {npc.age} · {npc.role}
               </span>
               <span className="text-xs font-bold px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200">
                 {tier}
@@ -162,10 +275,45 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
           </button>
         </div>
 
-        {/* NPC Dialogue Line */}
-        <div className="my-3.5 px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-800 text-sm text-slate-100 leading-relaxed">
-          {line}
+        {/* Consensual Prompt + NPC Dialogue Line */}
+        <div className="my-3.5 px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
+          {playerPrompt && (
+            <div className="text-xs font-medium text-amber-300/90">You: {playerPrompt}</div>
+          )}
+          <div className="text-sm text-slate-100 leading-relaxed">
+            <span className="font-semibold text-rose-200 mr-1.5">{firstName}:</span>
+            {line}
+          </div>
         </div>
+
+        {/* Pending Mutual Travel to Apartment */}
+        {pendingApartmentGo && !inApartment && (
+          <div className="mb-3 p-3 rounded-xl bg-amber-400/15 border border-amber-400/40 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-amber-100">
+              {firstName} agreed to visit Skyline Penthouse together.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  soundFX.playUiClick();
+                  setPendingApartmentGo(false);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+              >
+                Stay Here
+              </button>
+              <button
+                onClick={() => {
+                  soundFX.playChime('romance');
+                  onInviteToApartment(npc.id);
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer"
+              >
+                Go Together →
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Action Areas */}
         {activeTab === 'main' && (
@@ -173,6 +321,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
             <button
               onClick={() => {
                 soundFX.playUiClick();
+                setPendingApartmentGo(false);
                 setSelectedTopicId(null);
                 setActiveTab('topics');
               }}
@@ -193,6 +342,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
             <button
               onClick={() => {
                 soundFX.playUiClick();
+                setPendingApartmentGo(false);
                 setActiveTab('gifts');
               }}
               className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
@@ -204,6 +354,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
             <button
               onClick={() => {
                 soundFX.playUiClick();
+                setPendingApartmentGo(false);
                 setActiveTab('date');
               }}
               className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
@@ -213,7 +364,33 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
             </button>
 
             <button
-              onClick={handleKiss}
+              onClick={handleHoldHandsAsk}
+              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                isHoldingHands
+                  ? 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+                  : canHoldHands
+                    ? 'bg-slate-800 hover:bg-slate-700 text-white'
+                    : 'bg-slate-900 border border-slate-800 text-slate-400'
+              }`}
+            >
+              <Users className="w-4 h-4 text-sky-300" />
+              {isHoldingHands ? 'Release Hands' : 'Hold Hands'}
+            </button>
+
+            <button
+              onClick={handleHugAsk}
+              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                canHug
+                  ? 'bg-slate-800 hover:bg-slate-700 text-white'
+                  : 'bg-slate-900 border border-slate-800 text-slate-400'
+              }`}
+            >
+              <Smile className="w-4 h-4 text-amber-200" />
+              Ask to Hug
+            </button>
+
+            <button
+              onClick={handleKissAsk}
               className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
                 canKiss
                   ? 'bg-rose-500 hover:bg-rose-400 text-white'
@@ -221,12 +398,28 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
               }`}
             >
               <Heart className="w-4 h-4" />
-              Kiss
+              Ask to Kiss
             </button>
 
             {!inApartment && (
               <button
-                onClick={handleApartmentInvite}
+                onClick={handleDriveTogetherAsk}
+                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                  isCompanion
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                    : canDriveTogether
+                      ? 'bg-slate-800 hover:bg-slate-700 text-white'
+                      : 'bg-slate-900 border border-slate-800 text-slate-400'
+                }`}
+              >
+                <Car className="w-4 h-4 text-emerald-300" />
+                {isCompanion ? 'Part Ways' : 'Drive City'}
+              </button>
+            )}
+
+            {!inApartment ? (
+              <button
+                onClick={handleApartmentAsk}
                 className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
                   canInviteApt
                     ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
@@ -234,22 +427,26 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
                 }`}
               >
                 <Home className="w-4 h-4" />
-                Invite to Penthouse
+                Ask to Penthouse
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  if (!canInviteApt) {
+                    soundFX.playUiClick();
+                    setPlayerPrompt('“Would you like to spend the evening together?”');
+                    setLine(npc.refusalLines.apartment);
+                    return;
+                  }
+                  soundFX.playChime('romance');
+                  onRomanticEvening(npc.id);
+                }}
+                className="col-span-2 sm:col-span-3 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+              >
+                <Heart className="w-4 h-4 fill-current" />
+                Spend Romantic Evening (Penthouse)
               </button>
             )}
-
-            <button
-              onClick={() => {
-                soundFX.playChime('romance');
-                onRomanticEvening(npc.id);
-              }}
-              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer ${
-                !inApartment ? 'col-span-2 sm:col-span-3' : ''
-              }`}
-            >
-              <Heart className="w-4 h-4 fill-current" />
-              Intimate Romantic Evening
-            </button>
           </div>
         )}
 
@@ -262,6 +459,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
                     key={topic.id}
                     onClick={() => {
                       soundFX.playUiClick();
+                      setPlayerPrompt(null);
                       setSelectedTopicId(topic.id);
                       setLine(topic.npcPrompt);
                     }}
@@ -284,6 +482,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
                     key={idx}
                     onClick={() => {
                       soundFX.playChime('warm');
+                      setPlayerPrompt(`“${ch.label}”`);
                       setLine(ch.npcReply);
                       onUpdateRelationship(npc.id, ch.friendshipDelta, ch.romanceDelta);
                       setSelectedTopicId(null);
@@ -318,6 +517,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
                   key={gift.id}
                   onClick={() => {
                     soundFX.playChime('romance');
+                    setPlayerPrompt(`“I brought this ${gift.name} for you.”`);
                     onGiveGift(npc.id, gift);
                     const isFav = npc.favoriteGiftId === gift.id;
                     setLine(
@@ -350,9 +550,9 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
         {activeTab === 'date' && (
           <div className="flex flex-col gap-2">
             <div className="text-xs text-slate-400 mb-1">
-              Choose a destination—{npc.name.split(' ')[0]} will walk with you there:
+              Ask {firstName} on a date—you can walk or drive there together:
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {DATE_VENUES.map((venue) => (
                 <button
                   key={venue.id}

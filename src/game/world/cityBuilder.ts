@@ -20,13 +20,23 @@ export interface TrafficCar {
   limit: number;
 }
 
+export interface PoliceCar {
+  rig: VehicleRig;
+  redBarMat: THREE.MeshStandardMaterial;
+  blueBarMat: THREE.MeshStandardMaterial;
+  patrolIndex: number;
+  speed: number;
+}
+
 export interface CityWorld {
   colliders: ColliderBox[];
   locations: WorldLocation[];
   buildingFacadeMat: THREE.MeshStandardMaterial;
+  asphaltMat: THREE.MeshStandardMaterial;
   lampGlowMat: THREE.MeshStandardMaterial;
   lampLights: THREE.PointLight[];
   trafficCars: TrafficCar[];
+  policeCar: PoliceCar;
   apartmentCenter: THREE.Vector3;
   apartmentEntryReturnPos: THREE.Vector3;
   apartmentExitTrigger: THREE.Vector3;
@@ -592,7 +602,17 @@ export function buildCityWorld(
     signFace: 'back',
     awningColor: '#262933',
   });
-  createBuilding({ x: 37, z: 20, w: 12, d: 11, h: 25 });
+  createBuilding({
+    x: 37,
+    z: 20,
+    w: 12,
+    d: 11,
+    h: 25,
+    signText: 'VELVET LOUNGE',
+    signBg: '#1c0b24',
+    signFg: '#f472b6',
+    signFace: 'left',
+  });
   createBuilding({ x: 22, z: 36, w: 12, d: 11, h: 20, useBrick: true });
   createBuilding({ x: 38, z: 37, w: 13, d: 11, h: 30 });
 
@@ -797,6 +817,44 @@ export function buildCityWorld(
     });
   });
 
+  // 6b. Metro Police Patrol Cruiser with Red/Blue Roof Lightbar
+  const policeRig = createSportsCoupe(
+    'police_cruiser',
+    'Metro Police Cruiser',
+    '#141a24',
+    assets,
+    isSoftwareGl
+  );
+  const redBarMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xff2222,
+    emissiveIntensity: 0.35,
+    roughness: 0.2,
+  });
+  const blueBarMat = new THREE.MeshStandardMaterial({
+    color: 0x3b82f6,
+    emissive: 0x2563eb,
+    emissiveIntensity: 0.35,
+    roughness: 0.2,
+  });
+  const barGroup = new THREE.Group();
+  barGroup.position.set(0, 1.24, -0.05);
+  const redPod = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.16), redBarMat);
+  redPod.position.x = -0.22;
+  const bluePod = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.16), blueBarMat);
+  bluePod.position.x = 0.22;
+  barGroup.add(redPod, bluePod);
+  policeRig.root.add(barGroup);
+  policeRig.root.position.set(3.4, 0, -24);
+  scene.add(policeRig.root);
+  const policeCar: PoliceCar = {
+    rig: policeRig,
+    redBarMat,
+    blueBarMat,
+    patrolIndex: 0,
+    speed: 9.2,
+  };
+
   // 7. Furnished Player Penthouse Interior Suite (Poly Haven Hardwood + Real Sofa & Table)
   const apartmentCenter = new THREE.Vector3(220, 0, 0);
   const aptGroup = new THREE.Group();
@@ -939,6 +997,16 @@ export function buildCityWorld(
       actionLabel: 'Open Gift Boutique',
     },
     {
+      id: 'velvet_club',
+      name: 'Velvet Lounge Club',
+      category: 'club',
+      x: 29.8,
+      z: 19.5,
+      interactRadius: 4.0,
+      description: 'Upscale downtown nightclub with live DJ sets, cocktails, and neon ambiance.',
+      actionLabel: 'Enter Velvet Lounge ($25)',
+    },
+    {
       id: 'central_park',
       name: 'Central Park Fountain',
       category: 'park',
@@ -954,9 +1022,11 @@ export function buildCityWorld(
     colliders,
     locations,
     buildingFacadeMat,
+    asphaltMat,
     lampGlowMat,
     lampLights,
     trafficCars,
+    policeCar,
     apartmentCenter,
     apartmentEntryReturnPos: new THREE.Vector3(-22, 0, -9.8),
     apartmentExitTrigger: new THREE.Vector3(214.8, 0, -5.0),
