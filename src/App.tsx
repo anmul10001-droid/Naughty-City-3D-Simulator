@@ -394,6 +394,9 @@ export default function App() {
     });
 
     window.setTimeout(() => {
+      if (!hud.inApartment) {
+        engineRef.current?.enterApartment(npcId);
+      }
       engineRef.current?.adjustStats(0, 100, 420);
       updateNpcRelationship(npcId, 14, 18, {
         apartmentVisited: true,

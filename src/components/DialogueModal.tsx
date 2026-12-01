@@ -82,8 +82,8 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
 
   const tier = getRelationshipTier(relationship.friendship, relationship.romance);
-  const canKiss = relationship.friendship >= 35 && relationship.romance >= 25;
-  const canInviteApt = relationship.friendship >= 45 && relationship.romance >= 45;
+  const canKiss = true;
+  const canInviteApt = true;
 
   const ownedGifts = GIFT_ITEMS.filter((g) => (inventory[g.id] || 0) > 0);
   const activeTopic = npc.dialogueTopics.find((t) => t.id === selectedTopicId);
@@ -91,37 +91,18 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
   const handleFlirt = () => {
     soundFX.playChime('warm');
     const flirtLine = npc.flirtLines[Math.floor(Math.random() * npc.flirtLines.length)];
-    if (relationship.friendship < 20) {
-      setLine(`${npc.name} smiles politely: "Easy there—let's get to know each other a little more first."`);
-      onUpdateRelationship(npc.id, 3, 2, { mood: 'Warm' });
-    } else {
-      setLine(flirtLine);
-      onUpdateRelationship(npc.id, 4, 9, { mood: 'Flirty' });
-    }
+    setLine(flirtLine);
+    onUpdateRelationship(npc.id, 6, 12, { mood: 'Flirty' });
   };
 
   const handleKiss = () => {
-    if (!canKiss) {
-      soundFX.playUiClick();
-      setLine(
-        `"I like where this is going, let's spend a little more time together first." (Requires Friendship 35 & Romance 25)`
-      );
-      return;
-    }
     const kLine = npc.kissLines[Math.floor(Math.random() * npc.kissLines.length)];
     setLine(kLine);
-    onUpdateRelationship(npc.id, 5, 12, { kissed: true, mood: 'Affectionate' });
+    onUpdateRelationship(npc.id, 6, 15, { kissed: true, mood: 'Affectionate' });
     onTriggerKiss(npc.id);
   };
 
   const handleApartmentInvite = () => {
-    if (!canInviteApt) {
-      soundFX.playUiClick();
-      setLine(
-        `"Maybe after a date or two when we're closer." (Requires Friendship 45 & Romance 45)`
-      );
-      return;
-    }
     soundFX.playChime('romance');
     const aLine = npc.apartmentLines[Math.floor(Math.random() * npc.apartmentLines.length)];
     setLine(aLine);
@@ -240,10 +221,10 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
               }`}
             >
               <Heart className="w-4 h-4" />
-              Kiss {canKiss ? '' : '(Locked)'}
+              Kiss
             </button>
 
-            {!inApartment ? (
+            {!inApartment && (
               <button
                 onClick={handleApartmentInvite}
                 className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
@@ -255,18 +236,20 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
                 <Home className="w-4 h-4" />
                 Invite to Penthouse
               </button>
-            ) : (
-              <button
-                onClick={() => {
-                  soundFX.playChime('romance');
-                  onRomanticEvening(npc.id);
-                }}
-                className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
-              >
-                <Heart className="w-4 h-4 fill-current" />
-                Romantic Evening
-              </button>
             )}
+
+            <button
+              onClick={() => {
+                soundFX.playChime('romance');
+                onRomanticEvening(npc.id);
+              }}
+              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer ${
+                !inApartment ? 'col-span-2 sm:col-span-3' : ''
+              }`}
+            >
+              <Heart className="w-4 h-4 fill-current" />
+              Intimate Romantic Evening
+            </button>
           </div>
         )}
 
